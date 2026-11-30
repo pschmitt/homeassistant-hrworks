@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=pschmitt&amp;repository=homeassistant-hrworks&amp;category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open this integration in Home Assistant Marketplace"></a>
+  <a href="https://build.brkn.lol/badge/homeassistant-hrworks"><img src="https://build.brkn.lol/badge/homeassistant-hrworks.svg" alt="circus"></a>
 </p>
 
 <h1 align="center">HR WORKS for Home Assistant</h1>
