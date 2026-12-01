@@ -283,6 +283,29 @@ class BrowserDaemonClient:
             self._daemon = None
         return True
 
+    async def _placement_of_split_profile(self, err: BrowserDaemonError) -> dict:
+        """Where to run when placement refuses a profile that two nodes list.
+
+        browser-daemon refuses to place a profile with copies on several nodes (409) until
+        they are resolved, and it keeps a copy whose browser runs until that session ends,
+        which for a persistent session is never. Run in that browser: it holds the login
+        and it is already placed, in the group, so nothing starts elsewhere. Any other
+        refusal is raised again."""
+        message = str(err).casefold()
+        if getattr(err, "status", None) != 409 or "several nodes" not in message:
+            raise err
+        found = await self._find_profile()
+        node = (found or {}).get("node_name")
+        pool = (found or {}).get("pool")
+        if not node or not (found or {}).get("session_id") or pool not in (None, self.node_group):
+            raise err
+        _LOGGER.warning(
+            "browser-daemon lists profile %s on several nodes; using its running browser on %s",
+            self.browser_profile,
+            node,
+        )
+        return {"node": node}
+
     async def _find_profile(self) -> dict | None:
         """The mesh's copy of the named profile, preferring the one whose browser runs.
 
@@ -347,17 +370,20 @@ class BrowserDaemonClient:
                 if self.node_group and (self.browser_profile or self._session is None):
                     if self._client().local_node is None:
                         await self._client().overview()
-                    placed = await self._client()._json(
-                        "POST",
-                        "/api/mesh/placement",
-                        json={
-                            "profile": self.browser_profile,
-                            "group": self.node_group,
-                            "engine": "chromium",
-                            "create": True,
-                        },
-                        timeout=180,
-                    )
+                    try:
+                        placed = await self._client()._json(
+                            "POST",
+                            "/api/mesh/placement",
+                            json={
+                                "profile": self.browser_profile,
+                                "group": self.node_group,
+                                "engine": "chromium",
+                                "create": True,
+                            },
+                            timeout=180,
+                        )
+                    except BrowserDaemonError as err:
+                        placed = await self._placement_of_split_profile(err)
                     if self._node is not None and self._node != placed["node"]:
                         self._tab = self._mfa_started = None
                         if operation == "mfa":

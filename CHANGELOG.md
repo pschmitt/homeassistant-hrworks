@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- When browser-daemon refuses to place a profile it lists on several nodes (409,
+  "resolve duplicate copies"), operations run in the profile's running browser on
+  its node instead of failing as `browser_unavailable` on every refresh. Other
+  placement refusals still never run elsewhere.
 - A named profile that browser-daemon lists on two nodes (a replication split) now
   resolves to the copy whose browser runs. Taking the idle copy started a second
   browser, which the daemon refused as `browser_unavailable`, until a reload

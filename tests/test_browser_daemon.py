@@ -194,6 +194,45 @@ class LoginTests(unittest.IsolatedAsyncioTestCase):
             await self.client.login("example", "employee", PASSWORD)
         self.assertEqual(self.daemon.calls, [])
 
+    async def test_a_split_profile_runs_in_its_running_browser(self):
+        duplicate = BrowserDaemonError(
+            "Profile exists on several nodes; resolve duplicate copies before placement", 409
+        )
+        self.daemon._json = AsyncMock(side_effect=[duplicate, {}])
+        self.daemon.find_profile.return_value = {
+            "name": "hrworks",
+            "node_name": "rofl-14",
+            "pool": "cloud",
+            "session_id": "s-1",
+            "icon_rev": "existing-icon",
+            "labels": ["ha"],
+        }
+        self.client = BrowserDaemonClient(
+            {**SETTINGS, "browser_daemon_node_group": "cloud"}, daemon=self.daemon
+        )
+        self.daemon.on("login", ok({"authenticated": True}, page="TAB1"))
+        await self.client.login("example", "employee", PASSWORD)
+        self.assertEqual(self.daemon.calls[0][1]["node"], "rofl-14")
+        self.daemon.create_session.assert_not_awaited()
+
+    async def test_a_split_profile_without_a_running_browser_is_not_placed(self):
+        duplicate = BrowserDaemonError(
+            "Profile exists on several nodes; resolve duplicate copies before placement", 409
+        )
+        self.daemon._json = AsyncMock(side_effect=duplicate)
+        self.daemon.find_profile.return_value = {
+            "name": "hrworks",
+            "node_name": "rofl-13",
+            "pool": "cloud",
+            "session_id": None,
+        }
+        self.client = BrowserDaemonClient(
+            {**SETTINGS, "browser_daemon_node_group": "cloud"}, daemon=self.daemon
+        )
+        with self.assertRaises(WorkerError):
+            await self.client.login("example", "employee", PASSWORD)
+        self.assertEqual(self.daemon.calls, [])
+
     async def test_missing_named_profile_is_created_before_first_run(self):
         self.daemon.find_profile.return_value = None
         self.client = BrowserDaemonClient(
