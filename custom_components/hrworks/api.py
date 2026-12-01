@@ -6,7 +6,26 @@ from .const import CONF_BD_ENTRY_ID, CONF_BD_URL
 from .hrworks.browser_daemon import CLIENT_NAME, BrowserDaemonClient
 from .hrworks.errors import WorkerError
 
-__all__ = ["WorkerError", "create_client"]
+__all__ = ["WorkerError", "create_client", "reset_client"]
+
+
+def _integration_daemon(hass, settings: dict):
+    from custom_components.browser_daemon import async_get_daemon
+
+    return async_get_daemon(
+        hass, client=CLIENT_NAME, entry_id=settings.get(CONF_BD_ENTRY_ID) or None
+    )
+
+
+def reset_client(hass, client: BrowserDaemonClient, settings: dict) -> bool:
+    """Drop the client's cached browser routing and daemon handle, as a reload would."""
+    daemon = None
+    if not settings.get(CONF_BD_URL):
+        try:
+            daemon = _integration_daemon(hass, settings)
+        except Exception:  # keep the old handle; the routing reset still helps
+            daemon = None
+    return client.reset_routing(daemon)
 
 
 def create_client(hass, settings: dict, *, allow_writes: bool = False) -> BrowserDaemonClient:
@@ -16,13 +35,11 @@ def create_client(hass, settings: dict, *, allow_writes: bool = False) -> Browse
             settings, http=async_get_clientsession(hass), allow_writes=allow_writes
         )
     try:
-        from custom_components.browser_daemon import BrowserDaemonError, async_get_daemon
+        from custom_components.browser_daemon import BrowserDaemonError
     except ImportError as err:
         raise WorkerError("cannot_connect") from err
     try:
-        daemon = async_get_daemon(
-            hass, client=CLIENT_NAME, entry_id=settings.get(CONF_BD_ENTRY_ID) or None
-        )
+        daemon = _integration_daemon(hass, settings)
     except BrowserDaemonError as err:
         raise WorkerError("cannot_connect") from err
     # The cluster secret stays in the Browser Daemon integration.

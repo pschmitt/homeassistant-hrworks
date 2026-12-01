@@ -13,7 +13,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import WorkerError
+from .api import WorkerError, reset_client
 from .auth import authenticate
 from .const import (
     CONF_FUTURE_DAYS,
@@ -38,6 +38,9 @@ TRANSIENT_RETRY_DELAYS = (3, 6, 10)
 AUTH_RETRY_BACKOFF = (900, 3600, 21600)
 # Failed refreshes before an outage of browser-daemon is worth a repair.
 OUTAGE_REPAIR_AFTER = 10
+# A refresh that still finds the browser unavailable reloads the entry, like the
+# worker_unavailable repair does, at most once per this many seconds.
+AUTO_RELOAD_COOLDOWN = 300
 RETRY_INTERVAL = timedelta(seconds=60)
 DAY_READS_TIMEOUT = 120
 LOGIN_RETRY_DELAYS = (60, 300, 900, 1800)
@@ -189,6 +192,10 @@ class HrworksCoordinator(DataUpdateCoordinator[dict]):
                     # browser is stopped, not a healthy one the daemon could not reach or place.
                     if err.code == "browser_unavailable" and err.stage == "browser_operation":
                         await self._async_recover_browser_session()
+                    # A node or session the daemon no longer knows is refused until the
+                    # client forgets it: what the worker_unavailable repair's reload fixed.
+                    if err.code == "browser_unavailable" and err.stage == "browser_connect":
+                        self._reset_client()
                     await asyncio.sleep(delay)
         except WorkerError as err:
             self.last_error = err.code
@@ -225,6 +232,8 @@ class HrworksCoordinator(DataUpdateCoordinator[dict]):
                 else (err.code if err.code == "worker_auth" else "worker_unavailable")
             )
             if key == "worker_unavailable" and err.code in TRANSIENT_ERRORS:
+                if err.code == "browser_unavailable":
+                    self._schedule_auto_reload(err)
                 # An outage heals itself once browser-daemon is back: only a long one needs
                 # attention. consecutive_failures does not count this failure yet.
                 if self.consecutive_failures + 1 >= OUTAGE_REPAIR_AFTER:
@@ -352,6 +361,33 @@ class HrworksCoordinator(DataUpdateCoordinator[dict]):
                 err.code,
             )
             raise
+
+    def _schedule_auto_reload(self, err: WorkerError) -> None:
+        """Reload the entry, as the worker_unavailable repair would, with a cooldown.
+
+        The cooldown lives in hass.data because the reload replaces this coordinator.
+        Never while an MFA code is awaited: a reload would lose its page."""
+        if getattr(self.client, "_mfa_started", None) is not None:
+            return
+        reloads = self.hass.data.setdefault(DOMAIN, {}).setdefault("auto_reloads", {})
+        now = time.monotonic()
+        last = reloads.get(self.entry.entry_id)
+        if last is not None and now - last < AUTO_RELOAD_COOLDOWN:
+            LOGGER.debug("HR WORKS automatic reload skipped (cooldown)")
+            return
+        reloads[self.entry.entry_id] = now
+        LOGGER.warning(
+            "HR WORKS browser still unavailable (stage=%s); reloading the integration",
+            err.stage,
+        )
+        self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+
+    def _reset_client(self) -> None:
+        try:
+            if reset_client(self.hass, self.client, self.entry.data):
+                LOGGER.info("HR WORKS reset its browser-daemon routing after a refused request")
+        except Exception as err:
+            LOGGER.debug("Could not reset the HR WORKS browser-daemon client: %r", err)
 
     async def _async_recover_browser_session(self) -> bool:
         """Recover from browser_unavailable by terminating hung hrworks sessions in browser_daemon."""

@@ -866,3 +866,27 @@ class LoginExclusivityTests(unittest.IsolatedAsyncioTestCase):
                 raise RuntimeError("login failed")
         await asyncio.wait_for(client._run("team_calendar", {}), 5)
         self.assertEqual(client.authenticated_at, 0)
+
+
+class ResetRoutingTests(unittest.TestCase):
+    def test_forgets_node_session_tab_and_rebuilds_its_own_daemon(self):
+        client = BrowserDaemonClient({"browser_daemon_url": "http://bd", "profile_id": "p"})
+        client._daemon = object()
+        client._node, client._session, client._tab = "n1", "s1", "t1"
+        self.assertTrue(client.reset_routing())
+        self.assertEqual((client._node, client._session, client._tab), (None, None, None))
+        self.assertIsNone(client._daemon)
+
+    def test_takes_a_fresh_integration_daemon(self):
+        old, new = object(), object()
+        client = BrowserDaemonClient({"profile_id": "p"}, daemon=old)
+        client.reset_routing()
+        self.assertIs(client._daemon, old)
+        client.reset_routing(new)
+        self.assertIs(client._daemon, new)
+
+    def test_keeps_the_tab_while_an_mfa_code_is_awaited(self):
+        client = BrowserDaemonClient({"profile_id": "p"}, daemon=object())
+        client._tab, client._mfa_started = "t1", 1.0
+        self.assertFalse(client.reset_routing())
+        self.assertEqual(client._tab, "t1")

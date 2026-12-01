@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A refresh that still finds the browser unavailable now reloads the integration
+  itself, as the `worker_unavailable` repair does, at most once every 5 minutes and
+  never while an MFA code is awaited. Between retries, a request browser-daemon
+  refuses also makes the client forget its cached node, session and tab.
 - The CLI's rbw provider also reads the company ID from a custom field named
   `company`; `Company ID` still wins.
 - Refresh cleanup no longer stops a named browser profile that other clients may be using.

@@ -575,8 +575,9 @@ class AuthenticationTests(unittest.IsolatedAsyncioTestCase):
                 await coordinator._async_update_data()
         self.assertEqual(coordinator.client.snapshot.await_count, 4)
         self.assertEqual(coordinator.update_interval, timedelta(seconds=60))
-        # It never reloads itself, and a short outage needs nobody's attention.
-        coordinator.hass.config_entries.async_schedule_reload.assert_not_called()
+        # It reloads itself like the repair would, and a short outage needs nobody's attention.
+        reload = coordinator.hass.config_entries.async_schedule_reload
+        reload.assert_called_once_with("test-entry")
         issue.assert_not_called()
 
         coordinator.consecutive_failures = OUTAGE_REPAIR_AFTER - 1
@@ -584,7 +585,8 @@ class AuthenticationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(UpdateFailed):
                 await coordinator._async_update_data()
         self.assertEqual(issue.call_args.args[-1], "worker_unavailable")
-        coordinator.hass.config_entries.async_schedule_reload.assert_not_called()
+        # The cooldown keeps a lasting outage from reloading on every refresh.
+        reload.assert_called_once()
 
         coordinator.client.snapshot.side_effect = None
         coordinator.client.snapshot.return_value = {"metrics": {}}
@@ -593,6 +595,31 @@ class AuthenticationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(coordinator.update_interval, timedelta(minutes=15))
         self.assertIsNone(coordinator.last_error)
         clear.assert_called_once()
+
+    async def test_no_reload_while_an_mfa_code_is_awaited_or_daemon_is_down(self):
+        for code, mfa in (("browser_unavailable", 1.0), ("cannot_connect", None)):
+            coordinator = self.coordinator()
+            coordinator.client._mfa_started = mfa
+            coordinator.client.snapshot.side_effect = WorkerError(code)
+            with patch("custom_components.hrworks.coordinator.create_issue"):
+                with self.assertRaises(UpdateFailed):
+                    await coordinator._async_update_data()
+            coordinator.hass.config_entries.async_schedule_reload.assert_not_called()
+
+    async def test_a_refused_request_resets_the_client_routing(self):
+        for stage, resets in (("browser_connect", 1), ("browser_operation", 0)):
+            coordinator = self.coordinator()
+            coordinator._async_recover_browser_session = AsyncMock()
+            coordinator.client.snapshot.side_effect = [
+                WorkerError("browser_unavailable", stage=stage),
+                {"metrics": {}},
+            ]
+            with (
+                patch("custom_components.hrworks.coordinator.reset_client") as reset,
+                patch("custom_components.hrworks.coordinator.clear_issues"),
+            ):
+                await coordinator._async_update_data()
+            self.assertEqual(reset.call_count, resets)
 
     async def test_only_a_stuck_browser_is_stopped(self):
         for stage, stops in (("browser_connect", False), ("browser_operation", True)):

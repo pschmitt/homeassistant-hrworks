@@ -154,6 +154,8 @@ class BrowserDaemonClient:
         self._http = http
         self._owns_http = False
         self._daemon = daemon
+        # Built from browser_daemon_url by _client(), so reset_routing() may rebuild it.
+        self._builds_daemon = daemon is None
         self._lock = asyncio.Lock()
         # The portal tab: the HR WORKS login lives in the tab that signed in, so every
         # operation runs in it (a persistent page).
@@ -263,6 +265,23 @@ class BrowserDaemonClient:
         await client.delete_session(session, node=(found or {}).get("node_name"))
         self._tab = self._mfa_started = self._session = None
         return session
+
+    def reset_routing(self, daemon: BrowserDaemon | None = None) -> bool:
+        """Forget the cached node, session, tab and daemon handle, as a reload would.
+
+        A node or session the daemon no longer knows keeps answering 404 until they are
+        dropped. The next operation places the browser again and adopts the profile's
+        portal tab, so a named profile keeps its login. Skipped while an MFA code is
+        awaited, whose page lives in the current tab. Returns whether it reset."""
+        if self._mfa_started is not None:
+            return False
+        self._node = self._session = self._tab = None
+        self.capabilities = None
+        if daemon is not None:
+            self._daemon = daemon
+        elif self._builds_daemon:
+            self._daemon = None
+        return True
 
     async def _close_tab(self) -> None:
         tab, self._tab, self._mfa_started = self._tab, None, None
