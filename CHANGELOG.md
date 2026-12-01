@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A named profile that browser-daemon lists on two nodes (a replication split) now
+  resolves to the copy whose browser runs. Taking the idle copy started a second
+  browser, which the daemon refused as `browser_unavailable`, until a reload
+  happened to list the other copy first; stopping a stuck browser missed it too.
 - A refresh that still finds the browser unavailable now reloads the integration
   itself, as the `worker_unavailable` repair does, at most once every 5 minutes and
   never while an MFA code is awaited. Between retries, a request browser-daemon

@@ -258,7 +258,7 @@ class BrowserDaemonClient:
         if not self.browser_profile:
             return None
         client = self._client()
-        found = await client.find_profile(self.browser_profile)
+        found = await self._find_profile()
         session = (found or {}).get("session_id")
         if not session:
             return None
@@ -283,6 +283,30 @@ class BrowserDaemonClient:
             self._daemon = None
         return True
 
+    async def _find_profile(self) -> dict | None:
+        """The mesh's copy of the named profile, preferring the one whose browser runs.
+
+        A replication split can list the profile on two nodes, in no fixed order. Taking
+        the idle copy starts a second browser for it, which the daemon refuses
+        (browser_unavailable at browser_connect) until a reload happens to pick the other."""
+        client = self._client()
+        found = await client.find_profile(self.browser_profile)
+        if found and not found.get("session_id"):
+            try:
+                profiles = (await client.overview()).get("profiles", [])
+                running = next(
+                    (
+                        p
+                        for p in profiles
+                        if p.get("name") == self.browser_profile and p.get("session_id")
+                    ),
+                    None,
+                )
+            except (BrowserDaemonError, aiohttp.ClientError, AttributeError, TypeError):
+                running = None
+            found = running or found
+        return found
+
     async def _close_tab(self) -> None:
         tab, self._tab, self._mfa_started = self._tab, None, None
         if tab:
@@ -297,7 +321,7 @@ class BrowserDaemonClient:
             return
         try:
             client = self._client()
-            found = await client.find_profile(self.browser_profile)
+            found = await self._find_profile()
             session = (found or {}).get("session_id")
             node = (found or {}).get("node_name")
             if not session or (self.node_group and node != self._node):
@@ -340,7 +364,7 @@ class BrowserDaemonClient:
                             raise WorkerError("session_expired")
                     self._node = placed["node"]
                 if self.browser_profile:
-                    found = await self._client().find_profile(self.browser_profile)
+                    found = await self._find_profile()
                     if not found:
                         await self._client()._json(
                             "POST",
@@ -548,7 +572,7 @@ class BrowserDaemonClient:
         session = None
         if self.browser_profile:
             try:
-                found = await self._client().find_profile(self.browser_profile)
+                found = await self._find_profile()
                 session = (found or {}).get("session_id")
             except BrowserDaemonError:
                 pass

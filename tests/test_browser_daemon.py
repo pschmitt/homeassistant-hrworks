@@ -890,3 +890,27 @@ class ResetRoutingTests(unittest.TestCase):
         client._tab, client._mfa_started = "t1", 1.0
         self.assertFalse(client.reset_routing())
         self.assertEqual(client._tab, "t1")
+
+
+class SplitProfileTests(unittest.IsolatedAsyncioTestCase):
+    async def test_prefers_the_copy_whose_browser_runs(self):
+        idle = {"name": "ha-hrworks", "node_name": "rofl-13", "session_id": None}
+        running = {"name": "ha-hrworks", "node_name": "rofl-14", "session_id": "s1"}
+        daemon = AsyncMock()
+        daemon.find_profile.return_value = idle
+        daemon.overview.return_value = {"profiles": [idle, running]}
+        client = BrowserDaemonClient(
+            {"profile_id": "p", "browser_daemon_profile": "ha-hrworks"}, daemon=daemon
+        )
+        self.assertEqual(await client.stop_profile_browser(), "s1")
+        daemon.delete_session.assert_awaited_once_with("s1", node="rofl-14")
+
+    async def test_an_idle_profile_without_a_split_stays_idle(self):
+        idle = {"name": "ha-hrworks", "node_name": "rofl-13", "session_id": None}
+        daemon = AsyncMock()
+        daemon.find_profile.return_value = idle
+        daemon.overview.return_value = {"profiles": [idle]}
+        client = BrowserDaemonClient(
+            {"profile_id": "p", "browser_daemon_profile": "ha-hrworks"}, daemon=daemon
+        )
+        self.assertIsNone(await client.stop_profile_browser())
