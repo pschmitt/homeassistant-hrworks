@@ -1,9 +1,23 @@
 # Changelog
 
-## Unreleased
+## 9.3.0
 
+- New services `hrworks.get_team_absences` (the team or an organizational unit's
+  calendar for a week) and `hrworks.get_company_absences` (several organizational
+  units in one browser run). They recover an expired login on their own.
 - `get_company_absences` returns each absence's `tooltip` (the portal's hover text), as
   `get_team_absences` does: a public holiday's name ("1st Day of Christmas") is there.
+- The last HR WORKS snapshot is restored after a Home Assistant restart.
+- Setup and options: rbw and Browser Daemon are picked with Home Assistant's
+  integration picker, the rbw item by name in a second step; a dropdown chooses rbw
+  or manual credentials and shows only the fields it needs. The connection form
+  selects a Browser Daemon integration (no URL or cluster secret needed); an
+  override still allows a direct connection.
+- The browser-daemon profile gets the HR WORKS logo as its picture and the `ha`
+  label when it has none.
+- browser-daemon outages no longer raise a repair or need a reload: a lost tab retries
+  with the profile's cookies and a rejected login retries later. The session restart
+  stops the configured profile's browser on any node.
 - When browser-daemon refuses to place a profile it lists on several nodes (409,
   "resolve duplicate copies"), operations run in the profile's running browser on
   its node instead of failing as `browser_unavailable` on every refresh. Other

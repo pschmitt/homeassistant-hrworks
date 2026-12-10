@@ -6,7 +6,7 @@
 }:
 python3Packages.buildPythonApplication {
   pname = "hrworks-employee";
-  version = "9.2.0";
+  version = "9.3.0";
   pyproject = true;
   # Without local build output: a stale wheel in dist/ would be packaged as well.
   src = lib.cleanSourceWith {
