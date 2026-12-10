@@ -131,6 +131,8 @@ async ({ page, args }, H) => {
           status: m ? m[1].trim() : '',
           start: ev.start,
           end: ev.end,
+          // The portal's hover text: a public holiday's name ("1st Day of Christmas"), else details and status.
+          tooltip: ev.tooltip,
           unit,
         });
       }

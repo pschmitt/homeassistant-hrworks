@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `get_company_absences` returns each absence's `tooltip` (the portal's hover text), as
+  `get_team_absences` does: a public holiday's name ("1st Day of Christmas") is there.
 - When browser-daemon refuses to place a profile it lists on several nodes (409,
   "resolve duplicate copies"), operations run in the profile's running browser on
   its node instead of failing as `browser_unavailable` on every refresh. Other
