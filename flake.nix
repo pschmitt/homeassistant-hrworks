@@ -25,15 +25,32 @@
       packages = forAllSystems (
         system:
         let
-          hrworks = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          hrworks = pkgs.callPackage ./nix/package.nix {
             inherit (browser-daemon.packages.${system}) browser-daemon-client;
           };
         in
         {
           inherit hrworks;
           default = hrworks;
+          # The Home Assistant integration (custom_components/hrworks).
+          hrworks-home-assistant = pkgs.callPackage ./nix/home-assistant-component.nix {
+            browser-daemon-client =
+              pkgs.home-assistant.python3Packages.callPackage "${browser-daemon}/nix/python-client.nix"
+                { };
+          };
         }
       );
+      # pkgs.home-assistant-custom-components.hrworks
+      overlays.default = final: prev: {
+        home-assistant-custom-components = prev.home-assistant-custom-components // {
+          hrworks = final.callPackage ./nix/home-assistant-component.nix {
+            browser-daemon-client =
+              final.home-assistant.python3Packages.callPackage "${browser-daemon}/nix/python-client.nix"
+                { };
+          };
+        };
+      };
       apps = forAllSystems (system: {
         default = self.apps.${system}.hrworks;
         hrworks = {

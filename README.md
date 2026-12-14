@@ -51,6 +51,25 @@ Assistant. Protect its backups and the browser profile.
 | [Dashboard example](examples/dashboard.yaml) | Native tiles, balances and calendars. |
 | [Changelog](CHANGELOG.md) | Changes by release. |
 
+## Nix
+
+The flake packages the integration for NixOS. Add it to
+`services.home-assistant.customComponents`:
+
+```nix
+{
+  inputs.hrworks.url = "github:pschmitt/homeassistant-hrworks";
+
+  # in a NixOS module
+  services.home-assistant.customComponents = [
+    inputs.hrworks.packages.${pkgs.stdenv.hostPlatform.system}.hrworks-home-assistant
+  ];
+}
+```
+
+Or apply `inputs.hrworks.overlays.default` and use
+`pkgs.home-assistant-custom-components.hrworks`. The default package is the `hrworks` CLI.
+
 ## License
 
 [MIT](LICENSE).
