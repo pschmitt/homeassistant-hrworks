@@ -21,13 +21,13 @@ export function script(operation) {
 
 export const html = body => `<!doctype html><html><body>${body}</body></html>`;
 
-/** A browser whose context answers every request with `serve(url)`: an HTML string, or
- *  null for a request the server never answers. */
+/** A browser whose context answers every request with `serve(url)`: an HTML string (or
+ *  a promise of one, for a slow answer), or null for a request the server never answers. */
 export async function open(serve) {
   const browser = await chromium.launch();
   const context = await browser.newContext();
-  await context.route('**/*', route => {
-    const body = serve(new URL(route.request().url()));
+  await context.route('**/*', async route => {
+    const body = await serve(new URL(route.request().url()));
     if (body !== null) return route.fulfill({ contentType: 'text/html', body });
     return new Promise(() => {});
   });

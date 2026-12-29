@@ -116,7 +116,9 @@ async function leaveInterstitial(page) {
   while (Date.now() < until) {
     const path = new URL(page.url()).pathname;
     if (path.includes('2fa')) return;
-    const title = await page.title().catch(() => '');
+    // Not page.title(): during a pending navigation Playwright answers "Loading <url>", which
+    // looked like a portal page and ended the login before the second factor was asked for.
+    const title = await page.evaluate(() => document.title).catch(() => '');
     // An empty title is a page still loading (the waiting page too), not a portal page.
     if (path !== '/' && title && !INTERSTITIAL.test(title)) return;
     await sleep(500);
@@ -291,6 +293,8 @@ async function login(page, context, { company, username, password, force }) {
   // A portal that did not render after login is a slow or changed portal, not a second factor.
   if (!new URL(page.url()).pathname.startsWith('/o/')) throw new PortalError('login_timeout');
   await settle(page);
+  // The portal may still have sent the browser on while it settled: that is no signed-in tab.
+  if (!new URL(page.url()).pathname.startsWith('/o/')) throw new PortalError('login_timeout');
   return { authenticated: true };
 }
 

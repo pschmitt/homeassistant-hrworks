@@ -42,6 +42,12 @@ describe('login', () => {
           }
           return FORM(`location.href='${state.submit}'`);
         case '/2fa-selection': {
+          if (state.slowSelection) {
+            state.slowSelection = false;
+            return new Promise(resolve => setTimeout(resolve, 1500, html(
+              `<button onclick="location.href='/2fa-totp'">Authenticator</button>`,
+            )));
+          }
           if (state.described) {
             // Like the live portal: each entry is one link with a title and a description.
             return html(`<a href="/2fa-email" class="list-group-item"><h4>Email&nbsp;</h4>Via email to someone@example.com</a>
@@ -109,6 +115,13 @@ describe('login', () => {
 
   test('follows the waiting page after the password to the factor selection', async () => {
     state.submit = `${DASHBOARD}?after=password`;
+    assert.deepEqual(await login(), { mfa_required: true });
+  });
+
+  test('keeps following the waiting page while its redirect is still loading', async () => {
+    // Playwright's page.title() is "Loading <url>" meanwhile, which is no portal page.
+    state.submit = `${DASHBOARD}?after=password`;
+    state.slowSelection = true;
     assert.deepEqual(await login(), { mfa_required: true });
   });
 

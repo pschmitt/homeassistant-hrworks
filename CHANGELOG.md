@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The login no longer reports success while the portal's waiting page is still
+  redirecting to the second factor. Playwright's placeholder title for a pending
+  navigation ("Loading ...") was taken for a portal page, so the next read failed.
+
 ## 9.3.0
 
 - New services `hrworks.get_team_absences` (the team or an organizational unit's
